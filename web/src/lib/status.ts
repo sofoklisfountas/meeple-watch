@@ -22,6 +22,8 @@ export function checkerView(s: Settings): CheckerView {
   if (cs.fbConnected === false) return { online, pending, tone: 'red', title: 'Facebook login needed', detail: 'On your PC, run connect-facebook.' };
   if (pending) return { online, pending, tone: 'amber', title: 'Starting check…', detail: last };
   if (s.paused) return { online, pending, tone: 'gray', title: 'Paused', detail: last };
+  // Last check failed (e.g. Firefox couldn't start): say so instead of "Watching".
+  if (cs.lastError) return { online, pending, tone: 'red', title: 'Check failed', detail: `${last}. ${cs.lastError.split('\n')[0]}` };
   return { online, pending, tone: 'green', title: 'Watching', detail: cs.nextScanAt ? `Next check ${timeUntil(cs.nextScanAt)}` : last };
 }
 
