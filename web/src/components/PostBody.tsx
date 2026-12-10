@@ -44,34 +44,31 @@ export function PostBody({ body, terms, lineGames, stats, priceOf, full }: {
   const long = !full && rest.length > PREVIEW + 2;
   const shown = rest.filter(({ i }, k) => open || !long || k < PREVIEW || !mine.length && rows[i].mine);
   const hidden = rest.length - shown.length;
-  const restItems = rest.filter(({ r }) => r.item).length;
 
   return (
     <div className="mt-3">
-      {mine.length > 0 && (
-        <>
-          <Label className="text-indigo-500 dark:text-indigo-300">
-            <Heart size={11} className="fill-current" /> On your list · {mine.length}
-          </Label>
-          <ul className="mb-4 select-text divide-y divide-indigo-200/60 rounded-xl bg-indigo-50 px-3 py-0.5 ring-1 ring-indigo-200 dark:divide-indigo-400/15 dark:bg-indigo-500/10 dark:ring-indigo-400/25">
-            {mine.map((r, k) => <Row key={k} r={r} />)}
-          </ul>
-          {restItems > 0 && <Label className="text-zinc-400 dark:text-zinc-500">Also for sale · {restItems}</Label>}
-        </>
-      )}
-      <ul className="select-text">
-        {shown.map(({ r, i, j }, k) => {
-          const gap = k > 0 && shown[k - 1].j !== j - 1; // lines hidden above
-          const sep = gap && 'mt-2 border-t border-dashed border-zinc-200 pt-2 dark:border-zinc-800';
-          if (!r.item)
-            return (
-              <li key={i} className={cx('py-1 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400', sep)}>
-                {r.text}
-              </li>
-            );
-          return <Row key={i} r={r} className={sep || undefined} />;
-        })}
-      </ul>
+      <div className="select-text overflow-hidden rounded-xl ring-1 ring-zinc-200 dark:ring-zinc-800">
+        <div className={cx(GRID, 'border-b border-zinc-200 bg-zinc-50 py-2 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/50')}>
+          <span />
+          <span>Game</span>
+          <span className="text-right">Used</span>
+          <span className="text-right">New</span>
+        </div>
+        <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+          {mine.map((r, k) => <Row key={`m${k}`} r={r} />)}
+          {shown.map(({ r, i, j }, k) => {
+            const gap = k > 0 && shown[k - 1].j !== j - 1; // lines hidden above
+            const sep = gap ? 'border-dashed' : undefined;
+            if (!r.item)
+              return (
+                <li key={i} className={cx('px-3 py-1.5 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400', sep)}>
+                  {r.text}
+                </li>
+              );
+            return <Row key={i} r={r} className={sep} />;
+          })}
+        </ul>
+      </div>
       {long && (
         <button
           onClick={() => setOpen(!open)}
@@ -87,47 +84,42 @@ export function PostBody({ body, terms, lineGames, stats, priceOf, full }: {
 
 type RowData = ReturnType<typeof parseLine> & { game?: GameStats; np?: NewPrice };
 
-/** Small section title above a group of rows. */
-function Label({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={cx('mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider', className)}>{children}</div>;
-}
+/** Table columns: heart · game · used · new. */
+const GRID = 'grid grid-cols-[14px_minmax(0,1fr)_64px_80px] items-baseline gap-x-2.5 px-3';
 
 /** Edition/language tags like "(Eng)" at the end of a line: hidden for now. */
 const LANG = /\s*[([](?:eng?|english|en|gr|greek|el|ελ|ελλ|ελληνικ[όοα]|αγγλικ[όοα]|ger|german|de|deu|fr|it|ita|es|esp|multi)[)\]]\s*$/i;
 
-/** One sale line: name on the left, used price + new price on the right. Hovering the line shows one card with the game and its new price. */
+/** One table row: heart (your games), name, used price, new price. Hovering the row shows the game card. */
 function Row({ r, className }: { r: RowData; className?: string }) {
   const text = r.text.replace(LANG, '');
+  const mine = r.mine && !r.sold;
   return (
-    <li className={cx('text-[14px]', className)}>
+    <li className={cx('text-[14px]', mine && 'bg-indigo-50 dark:bg-indigo-500/10', className)}>
       <GameInfo
         game={r.game}
         np={r.np}
-        className={cx(
-          '-mx-2 flex items-baseline gap-3 rounded-lg px-2 py-2',
-          // Whole row is the hover target, like a table row.
-          r.game && 'transition-colors duration-150 hover:bg-zinc-900/[.04] dark:hover:bg-white/[.05]',
-        )}
+        className={cx(GRID, 'py-2', r.game && 'transition-colors duration-150 hover:bg-zinc-900/[.04] dark:hover:bg-white/[.05]')}
       >
+        <span className="self-center text-indigo-400 dark:text-indigo-300">{mine && <Heart size={12} className="fill-current" />}</span>
         <span
           className={cx(
-            'min-w-0 flex-1 break-words',
-            r.sold ? 'text-zinc-400 line-through dark:text-zinc-600' : r.mine ? 'font-medium text-indigo-950 dark:text-indigo-50' : 'text-zinc-800 dark:text-zinc-200',
+            'min-w-0 break-words',
+            r.sold ? 'text-zinc-400 line-through dark:text-zinc-600' : 'text-zinc-800 dark:text-zinc-200',
           )}
         >
           {text}
         </span>
-        {r.sold && <span className="shrink-0 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Sold</span>}
-        {(r.price || r.np) && (
-          <span className="flex shrink-0 flex-col items-end">
-            {r.price && (
-              <span className={cx('font-semibold tabular-nums', r.sold ? 'text-zinc-300 line-through dark:text-zinc-600' : 'text-zinc-900 dark:text-zinc-100')}>
-                {r.price}
-              </span>
-            )}
-            {r.np && !r.sold && <NewPriceTag np={r.np} used={r.price} tip={!r.game} />}
-          </span>
-        )}
+        <span className={cx('text-right font-semibold tabular-nums', r.sold ? 'text-zinc-300 line-through dark:text-zinc-600' : 'text-zinc-900 dark:text-zinc-100')}>
+          {r.price}
+        </span>
+        <span className="flex justify-end">
+          {r.sold ? (
+            <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">Sold</span>
+          ) : (
+            r.np && <NewPriceTag np={r.np} used={r.price} tip={!r.game} />
+          )}
+        </span>
       </GameInfo>
     </li>
   );
@@ -168,7 +160,7 @@ function NewPriceTag({ np, used, tip }: { np: NewPrice; used: string | null; tip
         {...(href ? { href, target: '_blank', rel: 'noreferrer' } : {})}
         onMouseEnter={show}
         onMouseLeave={hide}
-        className={cx('mt-0.5 flex items-center whitespace-nowrap text-[12px] tabular-nums text-zinc-500', href && 'hover:text-zinc-300')}
+        className={cx('flex items-center whitespace-nowrap text-[12px] tabular-nums text-zinc-500', href && 'hover:text-zinc-300')}
       >
         {mark && <span className={cx('mr-1 text-[9px]', mark.c)}>{mark.t}</span>}
         {euro(np.price!)}
