@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Banknote, ChevronDown, ExternalLink, Heart, Store, Truck } from 'lucide-react';
 import { cx } from './ui';
-import { GameInfo } from './GameInfo';
+import { GameInfo, ShopChip, euro } from './GameInfo';
 import type { GameStats, NewPrice } from '../lib/types';
 import { saving } from '../../../shared/prices.js';
 import { normalize } from '../../../shared/match.js';
@@ -95,49 +95,46 @@ function Label({ className, children }: { className?: string; children: React.Re
 /** Edition/language tags like "(Eng)" at the end of a line: hidden for now. */
 const LANG = /\s*[([](?:eng?|english|en|gr|greek|el|ελ|ελλ|ελληνικ[όοα]|αγγλικ[όοα]|ger|german|de|deu|fr|it|ita|es|esp|multi)[)\]]\s*$/i;
 
-/** One sale line: name (BGG card on hover) on the left, used price + new price on the right. */
+/** One sale line: name on the left, used price + new price on the right. Hovering the line shows one card with the game and its new price. */
 function Row({ r, className }: { r: RowData; className?: string }) {
   const text = r.text.replace(LANG, '');
-  const name = r.game ? (
-    <GameInfo game={r.game} className="decoration-zinc-300 decoration-dotted underline-offset-4 hover:underline dark:decoration-zinc-600">
-      {text}
-    </GameInfo>
-  ) : text;
   return (
-    <li className={cx('flex items-baseline gap-3 py-2 text-[14px]', className)}>
-      <span
-        className={cx(
-          'min-w-0 flex-1 break-words',
-          r.sold ? 'text-zinc-400 line-through dark:text-zinc-600' : r.mine ? 'font-medium text-indigo-950 dark:text-indigo-50' : 'text-zinc-800 dark:text-zinc-200',
-        )}
-      >
-        {name}
-      </span>
-      {r.sold && <span className="shrink-0 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Sold</span>}
-      {(r.price || r.np) && (
-        <span className="flex shrink-0 flex-col items-end">
-          {r.price && (
-            <span className={cx('font-semibold tabular-nums', r.sold ? 'text-zinc-300 line-through dark:text-zinc-600' : 'text-zinc-900 dark:text-zinc-100')}>
-              {r.price}
-            </span>
+    <li className={cx('py-2 text-[14px]', className)}>
+      <GameInfo game={r.game} np={r.np} className="flex items-baseline gap-3">
+        <span
+          className={cx(
+            'min-w-0 flex-1 break-words',
+            r.game && 'decoration-zinc-300 decoration-dotted underline-offset-4 hover:underline dark:decoration-zinc-600',
+            r.sold ? 'text-zinc-400 line-through dark:text-zinc-600' : r.mine ? 'font-medium text-indigo-950 dark:text-indigo-50' : 'text-zinc-800 dark:text-zinc-200',
           )}
-          {r.np && !r.sold && <NewPriceTag np={r.np} used={r.price} />}
+        >
+          {text}
         </span>
-      )}
+        {r.sold && <span className="shrink-0 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Sold</span>}
+        {(r.price || r.np) && (
+          <span className="flex shrink-0 flex-col items-end">
+            {r.price && (
+              <span className={cx('font-semibold tabular-nums', r.sold ? 'text-zinc-300 line-through dark:text-zinc-600' : 'text-zinc-900 dark:text-zinc-100')}>
+                {r.price}
+              </span>
+            )}
+            {r.np && !r.sold && <NewPriceTag np={r.np} used={r.price} tip={!r.game} />}
+          </span>
+        )}
+      </GameInfo>
     </li>
   );
 }
 
-const euro = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.', ',')}€`;
-
-/** New price under the used one: coloured arrow (▼ deal, ▲ dearer, ≈ same) + grey number. Details in the hover card. */
-function NewPriceTag({ np, used }: { np: NewPrice; used: string | null }) {
+/** New price under the used one: coloured arrow (▼ deal, ▲ dearer, ≈ same) + grey number.
+ *  Details are in the line's game card; `tip` = own small price card (lines with no BGG data). */
+function NewPriceTag({ np, used, tip }: { np: NewPrice; used: string | null; tip: boolean }) {
   const ref = useRef<HTMLElement>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const timer = useRef<number>(undefined);
   const show = () => {
     clearTimeout(timer.current);
-    if (matchMedia('(hover: hover)').matches && ref.current) setRect(ref.current.getBoundingClientRect());
+    if (tip && matchMedia('(hover: hover)').matches && ref.current) setRect(ref.current.getBoundingClientRect());
   };
   const hide = () => {
     clearTimeout(timer.current);
@@ -148,7 +145,8 @@ function NewPriceTag({ np, used }: { np: NewPrice; used: string | null }) {
   // ▼ = used is clearly cheaper than new (good), ▲ = dearer than new, ≈ = about the same.
   const mark = s == null ? null : s >= 0.1 ? { t: '▼', c: 'text-emerald-400 dark:text-emerald-300' } : s < 0 ? { t: '▲', c: 'text-rose-400 dark:text-rose-300' } : { t: '≈', c: 'text-zinc-400' };
   const abroad = np.country && np.country !== 'GR' ? np.country : '';
-  const href = np.shop_url || np.url;
+  // With a game card the line itself is the hover/tap target, so the price is plain text.
+  const href = tip ? np.shop_url || np.url : null;
   const Tag = href ? 'a' : 'span';
   useEffect(() => {
     if (!rect) return;
@@ -163,7 +161,7 @@ function NewPriceTag({ np, used }: { np: NewPrice; used: string | null }) {
         {...(href ? { href, target: '_blank', rel: 'noreferrer' } : {})}
         onMouseEnter={show}
         onMouseLeave={hide}
-        className="mt-0.5 flex items-center whitespace-nowrap text-[12px] tabular-nums text-zinc-500 hover:text-zinc-300"
+        className={cx('mt-0.5 flex items-center whitespace-nowrap text-[12px] tabular-nums text-zinc-500', href && 'hover:text-zinc-300')}
       >
         {mark && <span className={cx('mr-1 text-[9px]', mark.c)}>{mark.t}</span>}
         {euro(np.price!)}
@@ -204,15 +202,5 @@ function PriceTip({ np, abroad, rect, onEnter, onLeave }: { np: NewPrice; abroad
       </div>
       <div className="mt-2 text-[10px] text-zinc-400">via boardgameprices.eu</div>
     </div>
-  );
-}
-
-/** Shop chip; a link to the game at that shop when we have it. */
-function ShopChip({ href, children }: { href: string | null | undefined; children: React.ReactNode }) {
-  const cls = 'flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-200 dark:ring-indigo-900';
-  return href ? (
-    <a href={href} target="_blank" rel="noreferrer" className={cx(cls, 'transition hover:bg-indigo-100 hover:ring-indigo-300 dark:hover:bg-indigo-900/60')}>{children}</a>
-  ) : (
-    <span className={cls}>{children}</span>
   );
 }
