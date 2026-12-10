@@ -1,13 +1,13 @@
-// BGG stats card. Desktop: shows on hover. Phone: tap opens it as a bottom sheet.
+// Game hover card (BGG stats + new price). Desktop: shows on hover. Phone: tap opens it as a bottom sheet.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Clock, ExternalLink, Star, Trophy, Users, X } from 'lucide-react';
+import { Clock, ExternalLink, Store, Truck, Users, X } from 'lucide-react';
 import { cx } from './ui';
-import type { GameStats as Game } from '../lib/types';
+import type { GameStats as Game, NewPrice } from '../lib/types';
 
 const canHover = () => window.matchMedia('(hover: hover)').matches;
 
-export function GameInfo({ game, children, className }: { game: Game | undefined; children: ReactNode; className?: string }) {
+export function GameInfo({ game, np, children, className }: { game: Game | undefined; np?: NewPrice; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -19,7 +19,7 @@ export function GameInfo({ game, children, className }: { game: Game | undefined
   };
   const hide = () => {
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setRect(null), 120);
+    timer.current = window.setTimeout(() => setRect(null), 300); // time to move the mouse onto the card
   };
   useEffect(() => {
     if (!rect) return;
@@ -52,9 +52,9 @@ export function GameInfo({ game, children, className }: { game: Game | undefined
             onMouseEnter={() => clearTimeout(timer.current)}
             onMouseLeave={hide}
             style={position(rect)}
-            className="fixed z-[70] w-80 animate-[fadeIn_.12s_ease-out]"
+            className="fixed z-[70] w-[340px] animate-[fadeIn_.12s_ease-out]"
           >
-            <StatsCard game={game} />
+            <StatsCard game={game} np={np} />
           </div>,
           document.body,
         )}
@@ -63,7 +63,7 @@ export function GameInfo({ game, children, className }: { game: Game | undefined
         createPortal(
           <div className="fixed inset-0 z-[70] flex items-end bg-zinc-950/40 backdrop-blur-[2px]" onClick={() => setSheet(false)}>
             <div className="w-full pb-[env(safe-area-inset-bottom)]" onClick={(e) => e.stopPropagation()}>
-              <StatsCard game={game} onClose={() => setSheet(false)} sheet />
+              <StatsCard game={game} np={np} onClose={() => setSheet(false)} sheet />
             </div>
           </div>,
           document.body,
@@ -73,7 +73,7 @@ export function GameInfo({ game, children, className }: { game: Game | undefined
 }
 
 function position(r: DOMRect): React.CSSProperties {
-  const W = 320, H = 360, gap = 8;
+  const W = 340, H = 300, gap = 8;
   const left = Math.min(Math.max(8, r.left), window.innerWidth - W - 8);
   const below = r.bottom + gap + H < window.innerHeight;
   return below ? { left, top: r.bottom + gap } : { left, bottom: window.innerHeight - r.top + gap };
@@ -81,150 +81,137 @@ function position(r: DOMRect): React.CSSProperties {
 
 // ---------- the card ----------
 
-function ratingColor(r: number) {
-  if (r >= 8) return 'from-emerald-500 to-emerald-600';
-  if (r >= 7) return 'from-green-400 to-green-500';
-  if (r >= 6) return 'from-sky-400 to-sky-500';
-  if (r >= 5) return 'from-violet-400 to-violet-500';
-  return 'from-rose-400 to-rose-500';
-}
-function weightLabel(w: number) {
-  if (w < 1.5) return 'Light';
-  if (w < 2.25) return 'Medium-light';
-  if (w < 3) return 'Medium';
-  if (w < 3.75) return 'Medium-heavy';
-  return 'Heavy';
-}
-const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
+/** Rating bands, BGG-like pastel colours (dark text on top). */
+const RATING = [
+  { min: 8, word: 'Excellent', bg: '#8fd3ad' },
+  { min: 7, word: 'Very good', bg: '#8ec5ec' },
+  { min: 6, word: 'Good', bg: '#b9b4f0' },
+  { min: 5, word: 'OK', bg: '#f9a66c' },
+  { min: -Infinity, word: 'Weak', bg: '#f4a0a6' },
+];
+const ratingBand = (r: number) => RATING.find((b) => r >= b.min)!;
+/** BGG weight bands (1–5 in even steps), same pastel colours from light to heavy. */
+const WEIGHT = [
+  { max: 1.8, word: 'Light', c: '#8fd3ad' },
+  { max: 2.6, word: 'Medium-light', c: '#8ec5ec' },
+  { max: 3.4, word: 'Medium', c: '#b9b4f0' },
+  { max: 4.2, word: 'Medium-heavy', c: '#f9a66c' },
+  { max: Infinity, word: 'Heavy', c: '#f4a0a6' },
+];
+const weightBand = (w: number) => WEIGHT.find((b) => w < b.max)!;
+export const euro = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.', ',')}€`;
 
-function StatsCard({ game, onClose, sheet }: { game: Game; onClose?: () => void; sheet?: boolean }) {
+/** One hover card: coloured rating spine on the left, game facts, then the new price band. */
+function StatsCard({ game, np, onClose, sheet }: { game: Game; np?: NewPrice; onClose?: () => void; sheet?: boolean }) {
   // Database numbers can arrive as text; make sure they're numbers.
   const n = (v: unknown) => (v == null || v === '' ? null : Number(v));
   const g = { ...game, rating: n(game.rating), weight: n(game.weight) };
-  const hasStats = g.rating != null || g.weight != null || g.min_players != null;
   const time = g.min_time && g.max_time && g.min_time !== g.max_time ? `${g.min_time}–${g.max_time}` : g.max_time || g.min_time;
-  const maxShown = Math.min(Math.max(g.max_players || 0, ...(g.rec_players || []), ...(g.best_players || [])), 8);
-  const players = Array.from({ length: maxShown }, (_, i) => i + 1).filter((n) => !g.min_players || n >= g.min_players);
+  const players = g.min_players ? (g.min_players === g.max_players || !g.max_players ? `${g.min_players}` : `${g.min_players}–${g.max_players}`) : '';
+  const best = g.best_players?.length ? g.best_players.join(', ') : '';
+  const band = g.rating != null ? ratingBand(g.rating) : null;
+  // Band from the shown (1-decimal) value, so 1.76 reads "1.8 Medium-light", not "1.8 Light".
+  const wb = g.weight != null ? weightBand(Number(g.weight.toFixed(1))) : null;
 
   return (
-    <div className={cx('overflow-hidden bg-white shadow-2xl ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800', sheet ? 'rounded-t-2xl' : 'rounded-2xl')}>
-      {/* Header */}
-      <div className="flex items-start gap-3 px-4 pb-3 pt-4">
-        <div className="min-w-0 flex-1">
-          <div className="text-[15px] font-semibold leading-snug">{g.name}</div>
-          {g.year && <div className="text-xs text-zinc-500">{g.year}</div>}
-        </div>
-        {g.bgg_rank && (
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-900">
-            <Trophy size={12} /> #{g.bgg_rank.toLocaleString()}
-          </span>
-        )}
-        {onClose && (
-          <button onClick={onClose} className="-mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label="Close">
-            <X size={16} />
-          </button>
-        )}
+    <div className={cx('flex overflow-hidden bg-white shadow-2xl ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800', sheet ? 'rounded-t-2xl' : 'rounded-2xl')}>
+      {/* Rating spine */}
+      <div
+        className="flex w-12 shrink-0 flex-col items-center justify-between py-3 text-zinc-900"
+        style={{ background: band ? band.bg : '#d4d4d8' }}
+      >
+        <b className="text-[19px] leading-none tabular-nums">{g.rating != null ? g.rating.toFixed(1) : '–'}</b>
+        <span className="rotate-180 text-[10.5px] font-bold uppercase tracking-[.18em] [writing-mode:vertical-rl]">{band ? band.word : 'No rating'}</span>
+        <span className="text-[10.5px] font-semibold tabular-nums">{g.bgg_rank ? `#${g.bgg_rank.toLocaleString()}` : ''}</span>
       </div>
 
-      {!hasStats ? (
-        <p className="px-4 pb-4 text-sm text-zinc-500">No BGG data for this game yet.</p>
-      ) : (
-        <>
-          {/* Big numbers */}
-          <div className="grid grid-cols-3 gap-2 px-4">
-            <Tile label="Rating">
-              {g.rating != null ? (
-                <div className={cx('grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-b text-[15px] font-bold text-white shadow-sm', ratingColor(g.rating))}>
-                  {g.rating.toFixed(1)}
-                </div>
-              ) : '—'}
-            </Tile>
-            <Tile label={g.weight != null ? weightLabel(g.weight) : 'Votes'}>
-              {g.weight != null ? (
-                <div className="flex flex-col items-center gap-1.5">
-                  <span className="text-[15px] font-bold tabular-nums">{g.weight.toFixed(1)}<span className="text-xs font-medium text-zinc-400">/5</span></span>
-                  <div className="flex gap-0.5">
-                    {[1, 2, 3, 4, 5].map((i) => (
-                      <span key={i} className={cx('h-1.5 w-3.5 rounded-full', g.weight! >= i - 0.5 ? 'bg-indigo-500' : 'bg-zinc-200 dark:bg-zinc-700')} />
-                    ))}
-                  </div>
-                </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Game */}
+        <div className="flex flex-col gap-3 px-4 py-4">
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              {g.bgg_id ? (
+                <a href={`https://boardgamegeek.com/boardgame/${g.bgg_id}`} target="_blank" rel="noopener" className="text-[15px] font-semibold leading-snug hover:underline">{g.name}</a>
               ) : (
-                <span className="text-[15px] font-bold tabular-nums">{g.votes != null ? compact(g.votes) : '—'}</span>
+                <div className="text-[15px] font-semibold leading-snug">{g.name}</div>
               )}
-            </Tile>
-            <Tile label="Minutes">
-              <span className="flex items-center gap-1 text-[15px] font-bold tabular-nums">
-                <Clock size={14} className="text-zinc-400" /> {time || '—'}
-              </span>
-            </Tile>
-          </div>
-          {g.weight == null && !players.length && (
-            <p className="mt-3 px-4 text-[11px] text-zinc-400">Complexity and player counts appear once a BGG API token is added.</p>
-          )}
-
-          {/* Players */}
-          {players.length > 0 && (
-            <div className="mt-3 px-4">
-              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-500">
-                <Users size={13} /> Players
-                <span className="ml-auto font-normal">{g.min_players === g.max_players ? g.min_players : `${g.min_players}–${g.max_players}`}{(g.max_players || 0) > 8 ? '+' : ''}</span>
-              </div>
-              <div className="flex gap-1">
-                {players.map((n) => {
-                  const best = g.best_players?.includes(n);
-                  const rec = g.rec_players?.includes(n);
-                  return (
-                    <span
-                      key={n}
-                      className={cx(
-                        'relative grid h-9 flex-1 place-items-center rounded-lg text-sm font-semibold tabular-nums',
-                        best ? 'bg-indigo-600 text-accent-fg shadow-sm' : rec ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:ring-indigo-900' : 'bg-zinc-100 text-zinc-400 dark:bg-zinc-800',
-                      )}
-                    >
-                      {n}
-                      {best && <Star size={9} className="absolute right-1 top-1 fill-current" />}
-                    </span>
-                  );
-                })}
-              </div>
-              <div className="mt-1.5 flex gap-3 text-[11px] text-zinc-500">
-                <Legend className="bg-indigo-600" text="Best" />
-                <Legend className="bg-indigo-100 ring-1 ring-indigo-300 dark:bg-indigo-900" text="Recommended" />
-                <Legend className="bg-zinc-200 dark:bg-zinc-700" text="Possible" />
-              </div>
+              {g.year && <div className="text-xs text-zinc-500">{g.year}</div>}
             </div>
+            {onClose && (
+              <button onClick={onClose} className="-mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label="Close">
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          {wb || time || players ? (
+            <div className="flex flex-col gap-1.5 text-[12.5px]">
+              {wb && (
+                <div className="flex items-center gap-2">
+                  <span>
+                    <b className="tabular-nums" style={{ color: wb.c }}>{g.weight!.toFixed(1)}</b>
+                    <span className="text-zinc-500">/5 {wb.word}</span>
+                  </span>
+                  <span className="flex gap-[3px]">
+                    {[1, 2, 3, 4, 5].map((i) => (
+                      <span key={i} className="h-1 w-3.5 rounded-full bg-zinc-200 dark:bg-zinc-700" style={g.weight! >= i - 0.5 ? { background: wb.c } : undefined} />
+                    ))}
+                  </span>
+                </div>
+              )}
+              {(time || players) && (
+                <div className="flex gap-3.5 text-zinc-500 dark:text-zinc-400">
+                  {time && <span className="flex items-center gap-1.5"><Clock size={14} /> {time} min</span>}
+                  {players && <span className="flex items-center gap-1.5"><Users size={14} /> {players}{best && ` · best ${best}`}</span>}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="text-[11px] text-zinc-400">Complexity and player counts appear once a BGG API token is added.</p>
           )}
-        </>
-      )}
+        </div>
 
-      {/* Footer */}
-      <div className="mt-4 flex items-center gap-3 border-t border-zinc-100 bg-zinc-50/60 px-4 py-2.5 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/30">
-        {g.owned != null && <span>Owned by <b className="font-semibold text-zinc-700 dark:text-zinc-300">{compact(g.owned)}</b></span>}
-        {g.votes != null && g.weight != null && <span><b className="font-semibold text-zinc-700 dark:text-zinc-300">{compact(g.votes)}</b> votes</span>}
-        {g.bgg_id && (
-          <a href={`https://boardgamegeek.com/boardgame/${g.bgg_id}`} target="_blank" rel="noopener" className="ml-auto flex items-center gap-1 font-medium text-indigo-600 hover:underline dark:text-indigo-400">
-            BGG <ExternalLink size={12} />
-          </a>
-        )}
+        {/* New copy */}
+        {np?.price != null && <NewBand np={np} />}
       </div>
     </div>
   );
 }
 
-function Tile({ label, children }: { label: string; children: ReactNode }) {
+/** "New" band: price, shipping, shop chip. */
+function NewBand({ np }: { np: NewPrice }) {
+  const abroad = np.country && np.country !== 'GR' ? np.country : '';
+  const href = np.shop_url || np.url;
+  const ship = np.shipping == null ? 'Unknown' : np.shipping ? euro(np.shipping) : 'Free';
   return (
-    <div className="flex h-[88px] flex-col items-center justify-between rounded-xl bg-zinc-50 px-2 py-2.5 ring-1 ring-zinc-100 dark:bg-zinc-800/50 dark:ring-zinc-800">
-      <div className="flex flex-1 items-center">{children}</div>
-      <div className="text-[11px] font-medium text-zinc-500">{label}</div>
+    <div className="flex flex-col gap-2.5 border-t border-zinc-100 bg-indigo-50/50 px-4 py-3.5 dark:border-zinc-800 dark:bg-indigo-400/[.07]">
+      <div className="flex items-baseline justify-between">
+        <span className="text-[10.5px] font-semibold uppercase tracking-[.08em] text-zinc-500">New</span>
+        <span className="text-[10.5px] text-zinc-400">via boardgameprices.eu</span>
+      </div>
+      <div className="flex items-center gap-3 text-[12px] tabular-nums leading-4">
+        <span className="font-semibold text-zinc-900 dark:text-zinc-100">{euro(np.price!)}</span>
+        <span className={cx('flex items-center gap-1.5', np.shipping === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400')}>
+          <Truck size={14} /> {ship}
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        <ShopChip href={href}>
+          <Store size={12} /> {np.shop || (abroad ? 'Shop' : 'Greek shop')}
+          {href && <ExternalLink size={11} className="opacity-60" />}
+        </ShopChip>
+        {abroad && <span className="text-xs text-zinc-500">{abroad}</span>}
+        {np.in_stock === false && <span className="text-xs text-rose-500">Out of stock</span>}
+      </div>
     </div>
   );
 }
 
-function Legend({ className, text }: { className: string; text: string }) {
-  return (
-    <span className="flex items-center gap-1">
-      <span className={cx('h-2 w-2 rounded-sm', className)} /> {text}
-    </span>
+/** Shop chip; a link to the game at that shop when we have it. */
+export function ShopChip({ href, children }: { href: string | null | undefined; children: ReactNode }) {
+  const cls = 'flex items-center gap-1 whitespace-nowrap rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-200 dark:ring-indigo-900';
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer" className={cx(cls, 'transition hover:bg-indigo-100 hover:ring-indigo-300 dark:hover:bg-indigo-900/60')}>{children}</a>
+  ) : (
+    <span className={cls}>{children}</span>
   );
 }
