@@ -114,10 +114,10 @@ function StatsCard({ game, np, onClose, sheet }: { game: Game; np?: NewPrice; on
   const wb = g.weight != null ? weightBand(Number(g.weight.toFixed(1))) : null;
 
   return (
-    <div className={cx('flex overflow-hidden bg-white shadow-2xl ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800', sheet ? 'rounded-t-2xl' : 'rounded-2xl')}>
+    <div className={cx('flex min-h-[210px] overflow-hidden bg-white shadow-2xl ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800', sheet ? 'rounded-t-2xl' : 'rounded-2xl')}>
       {/* Rating spine */}
       <div
-        className="flex w-12 shrink-0 flex-col items-center justify-between py-3 text-zinc-900"
+        className="flex w-[52px] shrink-0 flex-col items-center justify-between gap-3 py-3 text-zinc-900"
         style={{ background: band ? band.bg : '#d4d4d8' }}
       >
         <b className="text-[19px] leading-none tabular-nums">{g.rating != null ? g.rating.toFixed(1) : '–'}</b>
