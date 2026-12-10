@@ -7,26 +7,50 @@ import type { GameStats as Game, NewPrice } from '../lib/types';
 
 const canHover = () => window.matchMedia('(hover: hover)').matches;
 
+/** Closes the card that's open now, so moving to another line hides it at once. */
+let closeOpen: (() => void) | null = null;
+
 export function GameInfo({ game, np, children, className }: { game: Game | undefined; np?: NewPrice; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const [sheet, setSheet] = useState(false);
   const timer = useRef<number>(undefined);
 
+  // Short fade out, then gone.
+  const close = useRef(() => {
+    clearTimeout(timer.current);
+    setLeaving(true);
+    timer.current = window.setTimeout(() => {
+      setRect(null);
+      setLeaving(false);
+    }, 100);
+    if (closeOpen === close.current) closeOpen = null;
+  });
   const show = () => {
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => ref.current && setRect(ref.current.getBoundingClientRect()), 250);
+    if (closeOpen && closeOpen !== close.current) closeOpen();
+    setLeaving(false);
+    timer.current = window.setTimeout(() => {
+      if (!ref.current) return;
+      setRect(ref.current.getBoundingClientRect());
+      closeOpen = close.current;
+    }, 250);
   };
   const hide = () => {
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setRect(null), 300); // time to move the mouse onto the card
+    timer.current = window.setTimeout(close.current, 300); // time to move the mouse onto the card
   };
   useEffect(() => {
     if (!rect) return;
-    const close = () => setRect(null);
-    window.addEventListener('scroll', close, true);
-    return () => window.removeEventListener('scroll', close, true);
+    const onScroll = () => setRect(null);
+    window.addEventListener('scroll', onScroll, true);
+    return () => window.removeEventListener('scroll', onScroll, true);
   }, [rect]);
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    if (closeOpen === close.current) closeOpen = null;
+  }, []);
 
   if (!game) return <span className={className}>{children}</span>;
 
@@ -49,10 +73,13 @@ export function GameInfo({ game, np, children, className }: { game: Game | undef
       {rect &&
         createPortal(
           <div
-            onMouseEnter={() => clearTimeout(timer.current)}
+            onMouseEnter={() => {
+              clearTimeout(timer.current);
+              setLeaving(false);
+            }}
             onMouseLeave={hide}
             style={position(rect)}
-            className="fixed z-[70] w-[340px] animate-[fadeIn_.12s_ease-out]"
+            className={cx('fixed z-[70] w-[340px] animate-[fadeIn_.12s_ease-out] transition-opacity duration-100', leaving && 'opacity-0')}
           >
             <StatsCard game={game} np={np} />
           </div>,
@@ -72,11 +99,15 @@ export function GameInfo({ game, np, children, className }: { game: Game | undef
   );
 }
 
+/** Above the line when there's room, else below. The gap is transparent padding on the card,
+ *  so the mouse goes straight from the line onto the card without crossing another line. */
 function position(r: DOMRect): React.CSSProperties {
   const W = 340, H = 300, gap = 8;
   const left = Math.min(Math.max(8, r.left), window.innerWidth - W - 8);
-  const below = r.bottom + gap + H < window.innerHeight;
-  return below ? { left, top: r.bottom + gap } : { left, bottom: window.innerHeight - r.top + gap };
+  const above = r.top - gap - H > 0;
+  return above
+    ? { left, bottom: window.innerHeight - r.top, paddingBottom: gap }
+    : { left, top: r.bottom, paddingTop: gap };
 }
 
 // ---------- the card ----------
