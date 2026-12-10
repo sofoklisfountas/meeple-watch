@@ -99,12 +99,19 @@ const LANG = /\s*[([](?:eng?|english|en|gr|greek|el|ελ|ελλ|ελληνικ[�
 function Row({ r, className }: { r: RowData; className?: string }) {
   const text = r.text.replace(LANG, '');
   return (
-    <li className={cx('py-2 text-[14px]', className)}>
-      <GameInfo game={r.game} np={r.np} className="flex items-baseline gap-3">
+    <li className={cx('text-[14px]', className)}>
+      <GameInfo
+        game={r.game}
+        np={r.np}
+        className={cx(
+          '-mx-2 flex items-baseline gap-3 rounded-lg px-2 py-2',
+          // Whole row is the hover target, like a table row.
+          r.game && 'transition-colors duration-150 hover:bg-zinc-900/[.04] dark:hover:bg-white/[.05]',
+        )}
+      >
         <span
           className={cx(
             'min-w-0 flex-1 break-words',
-            r.game && 'decoration-zinc-300 decoration-dotted underline-offset-4 hover:underline dark:decoration-zinc-600',
             r.sold ? 'text-zinc-400 line-through dark:text-zinc-600' : r.mine ? 'font-medium text-indigo-950 dark:text-indigo-50' : 'text-zinc-800 dark:text-zinc-200',
           )}
         >

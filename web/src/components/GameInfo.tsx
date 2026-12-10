@@ -34,7 +34,7 @@ export function GameInfo({ game, np, children, className }: { game: Game | undef
     <>
       <span
         ref={ref}
-        className={cx('cursor-help', className)}
+        className={cx('cursor-pointer', className)}
         onMouseEnter={() => canHover() && show()}
         onMouseLeave={() => canHover() && hide()}
         onClick={(e) => {
