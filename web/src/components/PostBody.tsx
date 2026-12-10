@@ -114,7 +114,7 @@ function NewPriceTag({ np, used }: { np: NewPrice; used: string | null }) {
   const s = saving(u, np.price);
   const pct = s == null ? null : Math.round(s * 100);
   const where = np.country && np.country !== 'GR' ? ` · ${np.country}` : '';
-  const tip = `New price: ${euro(np.price!)} at ${np.country === 'GR' ? 'a Greek shop' : `a shop in ${np.country || '?'}`}${np.in_stock ? '' : ' (out of stock)'}, without shipping. From boardgameprices.eu`;
+  const tip = `New price: ${euro(np.price!)} at ${np.country === 'GR' ? 'a Greek shop' : `a shop in ${np.country || '?'}`}${np.in_stock ? '' : ' (out of stock)'}, ${np.shipping == null ? 'shipping unknown' : np.shipping ? `incl. ${euro(np.shipping)} shipping to Greece` : 'free shipping to Greece'}. From boardgameprices.eu`;
   const Tag = np.url ? 'a' : 'span';
   return (
     <Tag

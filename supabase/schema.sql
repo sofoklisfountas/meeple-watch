@@ -129,7 +129,8 @@ create index if not exists posts_posted_at_idx on public.posts (posted_at desc);
 -- One row per BGG game; refreshed at most every 30 days. price null = no shop found.
 create table if not exists public.prices (
   bgg_id text primary key,
-  price numeric,                -- product price only (no shipping), EUR
+  price numeric,                -- delivered to Greece (product + shipping), EUR
+  shipping numeric,             -- shipping part of price; null = unknown (price is product only)
   country text,                 -- shop country, e.g. GR
   in_stock boolean,
   url text,                     -- boardgameprices.eu page for the game

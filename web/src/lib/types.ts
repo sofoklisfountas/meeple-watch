@@ -123,10 +123,12 @@ export interface Data {
   prices: Record<string, NewPrice>;
 }
 
-/** New price from boardgameprices.eu (product only, no shipping). price null = no shop. */
+/** New price from boardgameprices.eu, delivered to Greece. price null = no shop. */
 export interface NewPrice {
   bgg_id: string;
   price: number | null;
+  /** Shipping included in price; null = unknown (price is product only). */
+  shipping?: number | null;
   country: string | null;
   in_stock: boolean | null;
   url: string | null;
