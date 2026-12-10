@@ -109,7 +109,7 @@ export function PostBody({ body, terms, lineGames, stats, priceOf, full }: {
 
 const euro = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.', ',')}€`;
 
-/** "new 36€ · Shop · −25%" under the used price. Green = good deal, red = dearer than new. Links to the shop. */
+/** New price under the used one: coloured arrow (▼ deal, ▲ dearer, ≈ same) + grey number. Details in the hover card. */
 function NewPriceTag({ np, used }: { np: NewPrice; used: string | null }) {
   const ref = useRef<HTMLElement>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -124,9 +124,9 @@ function NewPriceTag({ np, used }: { np: NewPrice; used: string | null }) {
   };
   const u = used ? Number(used.replace('€', '').replace(',', '.')) : 0;
   const s = saving(u, np.price);
-  const pct = s == null ? null : Math.round(s * 100);
+  // ▼ = used is clearly cheaper than new (good), ▲ = dearer than new, ≈ = about the same.
+  const mark = s == null ? null : s >= 0.1 ? { t: '▼', c: 'text-emerald-400 dark:text-emerald-300' } : s < 0 ? { t: '▲', c: 'text-rose-400 dark:text-rose-300' } : { t: '≈', c: 'text-zinc-400' };
   const abroad = np.country && np.country !== 'GR' ? np.country : '';
-  const where = [np.shop, abroad].filter(Boolean).join(' · ');
   const href = np.shop_url || np.url;
   const Tag = href ? 'a' : 'span';
   useEffect(() => {
@@ -142,14 +142,10 @@ function NewPriceTag({ np, used }: { np: NewPrice; used: string | null }) {
         {...(href ? { href, target: '_blank', rel: 'noreferrer' } : {})}
         onMouseEnter={show}
         onMouseLeave={hide}
-        className="mt-0.5 flex max-w-[16rem] items-center whitespace-nowrap text-[11px] tabular-nums text-zinc-500 hover:text-zinc-300"
+        className="mt-0.5 flex items-center whitespace-nowrap text-[12px] tabular-nums text-zinc-500 hover:text-zinc-300"
       >
-        <span className="truncate">new {euro(np.price!)}{where && ` · ${where}`}</span>
-        {pct != null && pct !== 0 && (
-          <span className={cx('ml-1 shrink-0 rounded px-1 py-px font-semibold', pct >= 30 ? 'bg-emerald-500/15 text-emerald-300' : pct > 0 ? 'text-zinc-300' : 'bg-rose-500/15 text-rose-300')}>
-            {pct > 0 ? `−${pct}%` : `+${-pct}%`}
-          </span>
-        )}
+        {mark && <span className={cx('mr-1 text-[9px]', mark.c)}>{mark.t}</span>}
+        {euro(np.price!)}
       </Tag>
       {rect && createPortal(<PriceTip np={np} abroad={abroad} rect={rect} onEnter={() => clearTimeout(timer.current)} onLeave={hide} />, document.body)}
     </>
