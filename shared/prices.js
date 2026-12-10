@@ -1,6 +1,6 @@
 // New (shop) price for a game, from the boardgameprices.eu API answer. Fixed rules only (no AI).
-// Price = delivered to Greece (product + shipping), so a cheap foreign shop with dear shipping doesn't win.
-// Order: cheapest in stock with known shipping → cheapest in stock → cheapest of all.
+// Greek shops first; only when none has the game, shops abroad. Price = delivered to Greece (product + shipping).
+// Order: Greek in stock → Greek → abroad in stock with known shipping → abroad in stock → abroad.
 
 export const PRICE_API = 'https://boardgameprices.eu/api/info';
 
@@ -25,8 +25,10 @@ export function pickPrice(bggId, answer) {
     })
     .filter((p) => p.price > 0);
   const cheapest = (list) => list.sort((a, b) => a.price - b.price)[0];
+  const gr = offers.filter((p) => p.country === 'GR');
   const inStock = offers.filter((p) => p.in_stock);
-  const best = cheapest(inStock.filter((p) => p.shipping != null)) || cheapest(inStock) || cheapest(offers);
+  const best = cheapest(gr.filter((p) => p.in_stock)) || cheapest(gr)
+    || cheapest(inStock.filter((p) => p.shipping != null)) || cheapest(inStock) || cheapest(offers);
   const url = items[0]?.url ? String(items[0].url).split('?')[0] : null;
   return {
     bgg_id: String(bggId),
@@ -36,7 +38,7 @@ export function pickPrice(bggId, answer) {
     in_stock: best?.in_stock ?? null,
     url,
     shops: offers.length,
-    gr_shops: offers.filter((p) => p.country === 'GR').length,
+    gr_shops: gr.length,
   };
 }
 
