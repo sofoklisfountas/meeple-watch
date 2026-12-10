@@ -134,6 +134,8 @@ create table if not exists public.prices (
   country text,                 -- shop country, e.g. GR
   in_stock boolean,
   url text,                     -- boardgameprices.eu page for the game
+  shop text,                    -- name of the shop behind the price (008)
+  shop_url text,                -- boardgameprices.eu redirect to that shop (008)
   shops int not null default 0,
   gr_shops int not null default 0,
   checked_at timestamptz not null default now()

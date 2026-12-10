@@ -41,9 +41,10 @@ export function demoData(): Data {
     id, group_id: groups[gr].id, group_name: groups[gr].name, url: groups[gr].url, exact_link: true,
     post_text, images, line_games: {}, found_at: ago(Math.min(min, 10)), posted_at: ago(min), dismissed: false,
   });
-  const np = (bgg_id: string, price: number | null, country = 'GR', in_stock = true) => ({ bgg_id, price, country, in_stock, url: 'https://boardgameprices.eu/', checked_at: ago(60) });
+  const np = (bgg_id: string, price: number | null, country = 'GR', in_stock = true, shop: string | null = null) =>
+    ({ bgg_id, price, country, in_stock, url: 'https://boardgameprices.eu/', shop, shop_url: shop ? 'https://boardgameprices.eu/' : null, checked_at: ago(60) });
   const prices = {
-    '224517': np('224517', 118.9), '295947': np('295947', 31.5), '230802': np('230802', 22, 'DE'), '342942': np('342942', 52.9, 'GR', false),
+    '224517': np('224517', 118.9, 'GR', true, 'Kaissa.eu'), '295947': np('295947', 31.5, 'GR', true, 'eFantasy.gr'), '230802': np('230802', 22, 'DE', true, 'Spiele-Offensive'), '342942': np('342942', 52.9, 'GR', false),
   };
   const posts: FeedPost[] = [
     fp('p1', 1, 12, 'Γιώργος Κ.\nΞεκαθάρισμα συλλογής!\nCodenames 12\nDixit 18\nCarcassonne + Inns & Cathedrals 25\nSplendor 15 (ΠΟΥΛΗΘΗΚΕ)\nΠαραλαβή Πειραιάς', ['https://picsum.photos/seed/meeple4/600/400']),

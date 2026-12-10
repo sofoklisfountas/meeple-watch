@@ -1,10 +1,12 @@
-// New (shop) prices from boardgameprices.eu, saved in `prices` (one row per game).
+// New (shop) prices from boardgameprices.eu, saved in `prices` (one row per game), plus the chosen shop's name
+// (read from the game's item page: the API has no shop names).
 // Only games seen in posts or on the wishlist; each one asked at most every 30 days.
 import { log, sleep } from './config.js';
 import { q } from './db.js';
-import { priceUrl, pickPrice } from '../../shared/prices.js';
+import { priceUrl, pickPrice, shopName, storeItemId } from '../../shared/prices.js';
 
 const FRESH_DAYS = 30;
+const UA = 'MeepleWatch/1.0 (personal use)';
 
 export async function refreshPrices(db, { max = 60 } = {}) {
   const ids = new Set();
@@ -25,9 +27,10 @@ export async function refreshPrices(db, { max = 60 } = {}) {
   let found = 0;
   for (const id of todo) {
     try {
-      const res = await fetch(priceUrl(id), { headers: { 'User-Agent': 'MeepleWatch/1.0 (personal use)' } });
+      const res = await fetch(priceUrl(id), { headers: { 'User-Agent': UA } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const row = pickPrice(id, await res.json());
+      if (row.url && row.shop_url) row.shop = await shopOf(row);
       await q(db.from('prices').upsert({ ...row, checked_at: new Date().toISOString() }, { onConflict: 'bgg_id' }));
       if (row.price != null) found++;
     } catch (e) {
@@ -36,4 +39,17 @@ export async function refreshPrices(db, { max = 60 } = {}) {
     await sleep(1500); // be gentle
   }
   log(`Prices: checked ${todo.length} games, ${found} with a shop price`);
+}
+
+/** Shop name of the chosen offer, from the game's item page (null when it can't be read; price still saved). */
+async function shopOf(row) {
+  await sleep(1500);
+  try {
+    const res = await fetch(row.url, { headers: { 'User-Agent': UA } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return shopName(await res.text(), storeItemId(row.shop_url));
+  } catch (e) {
+    log(`  shop ${row.bgg_id}: ${e.message}`);
+    return null;
+  }
 }
