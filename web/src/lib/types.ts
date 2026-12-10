@@ -132,6 +132,9 @@ export interface NewPrice {
   country: string | null;
   in_stock: boolean | null;
   url: string | null;
+  /** Shop behind the price, and boardgameprices.eu's redirect to it. */
+  shop?: string | null;
+  shop_url?: string | null;
   checked_at: string;
 }
 

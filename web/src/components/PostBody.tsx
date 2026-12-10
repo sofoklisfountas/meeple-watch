@@ -108,23 +108,26 @@ export function PostBody({ body, terms, lineGames, stats, priceOf, full }: {
 
 const euro = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.', ',')}€`;
 
-/** "new 36€ · −25%" under the used price. Green = good deal, red = dearer than new. */
+/** "new 36€ · Shop · −25%" under the used price. Green = good deal, red = dearer than new. Links to the shop. */
 function NewPriceTag({ np, used }: { np: NewPrice; used: string | null }) {
   const u = used ? Number(used.replace('€', '').replace(',', '.')) : 0;
   const s = saving(u, np.price);
   const pct = s == null ? null : Math.round(s * 100);
-  const where = np.country && np.country !== 'GR' ? ` · ${np.country}` : '';
-  const tip = `New price: ${euro(np.price!)} at ${np.country === 'GR' ? 'a Greek shop' : `a shop in ${np.country || '?'}`}${np.in_stock ? '' : ' (out of stock)'}, ${np.shipping == null ? 'shipping unknown' : np.shipping ? `incl. ${euro(np.shipping)} shipping to Greece` : 'free shipping to Greece'}. From boardgameprices.eu`;
-  const Tag = np.url ? 'a' : 'span';
+  const abroad = np.country && np.country !== 'GR' ? np.country : '';
+  const where = [np.shop, abroad].filter(Boolean).join(' · ');
+  const shop = np.shop || (np.country === 'GR' ? 'a Greek shop' : `a shop in ${np.country || '?'}`);
+  const tip = `New price: ${euro(np.price!)} at ${shop}${np.shop && abroad ? ` (${abroad})` : ''}${np.in_stock ? '' : ' (out of stock)'}, ${np.shipping == null ? 'shipping unknown' : np.shipping ? `incl. ${euro(np.shipping)} shipping to Greece` : 'free shipping to Greece'}. Via boardgameprices.eu`;
+  const href = np.shop_url || np.url;
+  const Tag = href ? 'a' : 'span';
   return (
     <Tag
-      {...(np.url ? { href: np.url, target: '_blank', rel: 'noreferrer' } : {})}
+      {...(href ? { href, target: '_blank', rel: 'noreferrer' } : {})}
       title={tip}
-      className="mt-0.5 whitespace-nowrap text-[11px] tabular-nums text-zinc-500 hover:text-zinc-300"
+      className="mt-0.5 flex max-w-[16rem] items-center whitespace-nowrap text-[11px] tabular-nums text-zinc-500 hover:text-zinc-300"
     >
-      new {euro(np.price!)}{where}
+      <span className="truncate">new {euro(np.price!)}{where && ` · ${where}`}</span>
       {pct != null && pct !== 0 && (
-        <span className={cx('ml-1 rounded px-1 py-px font-semibold', pct >= 30 ? 'bg-emerald-500/15 text-emerald-300' : pct > 0 ? 'text-zinc-300' : 'bg-rose-500/15 text-rose-300')}>
+        <span className={cx('ml-1 shrink-0 rounded px-1 py-px font-semibold', pct >= 30 ? 'bg-emerald-500/15 text-emerald-300' : pct > 0 ? 'text-zinc-300' : 'bg-rose-500/15 text-rose-300')}>
           {pct > 0 ? `−${pct}%` : `+${-pct}%`}
         </span>
       )}
