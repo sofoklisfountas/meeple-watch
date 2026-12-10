@@ -1,7 +1,8 @@
 // Shows the original post as a clean list: one row per line, price on the right,
 // sold items crossed out, your games highlighted. Fixed rules only (no AI).
-import { useState } from 'react';
-import { ChevronDown, Heart } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Banknote, ChevronDown, Heart, Store, Truck } from 'lucide-react';
 import { cx } from './ui';
 import { GameInfo } from './GameInfo';
 import type { GameStats, NewPrice } from '../lib/types';
@@ -110,27 +111,69 @@ const euro = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.
 
 /** "new 36€ · Shop · −25%" under the used price. Green = good deal, red = dearer than new. Links to the shop. */
 function NewPriceTag({ np, used }: { np: NewPrice; used: string | null }) {
+  const ref = useRef<HTMLElement>(null);
+  const [rect, setRect] = useState<DOMRect | null>(null);
   const u = used ? Number(used.replace('€', '').replace(',', '.')) : 0;
   const s = saving(u, np.price);
   const pct = s == null ? null : Math.round(s * 100);
   const abroad = np.country && np.country !== 'GR' ? np.country : '';
   const where = [np.shop, abroad].filter(Boolean).join(' · ');
-  const shop = np.shop || (np.country === 'GR' ? 'a Greek shop' : `a shop in ${np.country || '?'}`);
-  const tip = `New price: ${euro(np.price!)} at ${shop}${np.shop && abroad ? ` (${abroad})` : ''}${np.in_stock ? '' : ' (out of stock)'}, ${np.shipping == null ? 'shipping unknown' : np.shipping ? `incl. ${euro(np.shipping)} shipping to Greece` : 'free shipping to Greece'}. Via boardgameprices.eu`;
   const href = np.shop_url || np.url;
   const Tag = href ? 'a' : 'span';
+  useEffect(() => {
+    if (!rect) return;
+    const close = () => setRect(null);
+    window.addEventListener('scroll', close, true);
+    return () => window.removeEventListener('scroll', close, true);
+  }, [rect]);
   return (
-    <Tag
-      {...(href ? { href, target: '_blank', rel: 'noreferrer' } : {})}
-      title={tip}
-      className="mt-0.5 flex max-w-[16rem] items-center whitespace-nowrap text-[11px] tabular-nums text-zinc-500 hover:text-zinc-300"
+    <>
+      <Tag
+        ref={ref as never}
+        {...(href ? { href, target: '_blank', rel: 'noreferrer' } : {})}
+        onMouseEnter={() => matchMedia('(hover: hover)').matches && ref.current && setRect(ref.current.getBoundingClientRect())}
+        onMouseLeave={() => setRect(null)}
+        className="mt-0.5 flex max-w-[16rem] items-center whitespace-nowrap text-[11px] tabular-nums text-zinc-500 hover:text-zinc-300"
+      >
+        <span className="truncate">new {euro(np.price!)}{where && ` · ${where}`}</span>
+        {pct != null && pct !== 0 && (
+          <span className={cx('ml-1 shrink-0 rounded px-1 py-px font-semibold', pct >= 30 ? 'bg-emerald-500/15 text-emerald-300' : pct > 0 ? 'text-zinc-300' : 'bg-rose-500/15 text-rose-300')}>
+            {pct > 0 ? `−${pct}%` : `+${-pct}%`}
+          </span>
+        )}
+      </Tag>
+      {rect && createPortal(<PriceTip np={np} abroad={abroad} rect={rect} />, document.body)}
+    </>
+  );
+}
+
+/** Hover card: price and shipping on top, shop chip (+ country) below. */
+function PriceTip({ np, abroad, rect }: { np: NewPrice; abroad: string; rect: DOMRect }) {
+  const gap = 6;
+  const right = Math.max(8, window.innerWidth - rect.right);
+  const pos = rect.bottom + 120 < window.innerHeight ? { top: rect.bottom + gap } : { bottom: window.innerHeight - rect.top + gap };
+  const ship = np.shipping == null ? 'Unknown' : np.shipping ? euro(np.shipping) : 'Free';
+  return (
+    <div
+      style={{ right, ...pos }}
+      className="pointer-events-none fixed z-[70] min-w-44 animate-[fadeIn_.12s_ease-out] rounded-xl bg-white px-3 py-2.5 text-sm shadow-2xl ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800"
     >
-      <span className="truncate">new {euro(np.price!)}{where && ` · ${where}`}</span>
-      {pct != null && pct !== 0 && (
-        <span className={cx('ml-1 shrink-0 rounded px-1 py-px font-semibold', pct >= 30 ? 'bg-emerald-500/15 text-emerald-300' : pct > 0 ? 'text-zinc-300' : 'bg-rose-500/15 text-rose-300')}>
-          {pct > 0 ? `−${pct}%` : `+${-pct}%`}
+      <div className="flex items-center gap-4 tabular-nums">
+        <span className="flex items-center gap-1.5 font-semibold text-zinc-900 dark:text-zinc-100">
+          <Banknote size={16} className="text-emerald-500" /> {euro(np.price!)}
         </span>
-      )}
-    </Tag>
+        <span className={cx('flex items-center gap-1.5', np.shipping === 0 ? 'font-medium text-emerald-600 dark:text-emerald-400' : 'text-zinc-600 dark:text-zinc-300')}>
+          <Truck size={16} className="text-zinc-400" /> {ship}
+        </span>
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <span className="flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-200 dark:ring-indigo-900">
+          <Store size={12} /> {np.shop || (abroad ? 'Shop' : 'Greek shop')}
+        </span>
+        {abroad && <span className="text-xs text-zinc-500">{abroad}</span>}
+        {np.in_stock === false && <span className="text-xs text-rose-500">Out of stock</span>}
+      </div>
+      <div className="mt-2 text-[10px] text-zinc-400">via boardgameprices.eu</div>
+    </div>
   );
 }
